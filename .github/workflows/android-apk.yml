@@ -1,8 +1,10 @@
+
 name: Build EV RAPTOR Android APK
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -10,49 +12,42 @@ permissions:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build EV RAPTOR APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
+          cache: gradle
 
-      - 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          cmdline-tools-version: 12266719
           accept-android-sdk-licenses: true
-          log-accepted-android-sdk-licenses: false
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
 
-
-      - name: Install Android SDK
-        run: |
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Extract EV RAPTOR source
-        shell: bash
+      - name: Extract source ZIP
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/ev-raptor-source"
-          unzip -q EV_RAPTOR_MAKASSAR_v0.5_GPS_PREVIEW.zip \
-            -d "$RUNNER_TEMP/ev-raptor-source"
+          ARCHIVE="$(find . -maxdepth 1 -type f -iname '*.zip' -print -quit)"
+          test -n "$ARCHIVE"
+          mkdir -p "$RUNNER_TEMP/source"
+          unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/source"
 
-          PROJECT_DIR="$(find "$RUNNER_TEMP/ev-raptor-source" \
-            -type f \( -name settings.gradle \
-            -o -name settings.gradle.kts \) \
-            -print -quit | xargs -r dirname)"
+          PROJECT_DIR="$(find "$RUNNER_TEMP/source" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit | xargs -r dirname)"
 
           if [ -z "$PROJECT_DIR" ]; then
-            echo "::error::Gradle project not found"
+            echo "Gradle project not found"
             exit 1
           fi
 
@@ -61,14 +56,12 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.11.1'
+          gradle-version: "8.11.1"
 
-      - name: Build Android APK
-        shell: bash
+      - name: Build APK
         run: |
           set -euo pipefail
           cd "$PROJECT_DIR"
-
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
             ./gradlew --no-daemon clean assembleDebug
@@ -76,10 +69,22 @@ jobs:
             gradle --no-daemon clean assembleDebug
           fi
 
+      - name: Collect APK
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/apk"
+          find "$PROJECT_DIR" -type f \
+            -name '*.apk' \
+            -path '*/outputs/apk/debug/*' \
+            -exec cp -t "$RUNNER_TEMP/apk" {} +
+
+          test -n "$(find "$RUNNER_TEMP/apk" -name '*.apk' -print -quit)"
+          ls -lh "$RUNNER_TEMP/apk"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: EV-RAPTOR-MAKASSAR-APK
-          path: ${{ env.PROJECT_DIR }}/**/build/outputs/apk/debug/*.apk
+          path: ${{ runner.temp }}/apk/*.apk
           if-no-files-found: error
           retention-days: 14
