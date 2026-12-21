@@ -25,10 +25,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          # Jangan gunakan cache: gradle.
-          # File Gradle berada di dalam ZIP, bukan root repository.
 
-      - 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
@@ -44,11 +41,14 @@ jobs:
               -name sdkmanager -type f | head -1)"
           fi
 
-          echo "Using SDK Manager: $SDKMANAGER"
+          if [ ! -f "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager tidak ditemukan"
+            exit 1
+          fi
 
           yes | "$SDKMANAGER" --licenses || true
 
-          "$SDKMANAGER" \
+          "$SDKMANAGER" --install \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
@@ -61,7 +61,7 @@ jobs:
           ARCHIVE="EV_RAPTOR_MAKASSAR_v0.5_GPS_PREVIEW.zip"
 
           if [ ! -f "$ARCHIVE" ]; then
-            echo "ERROR: Source ZIP tidak ditemukan."
+            echo "ERROR: Source ZIP tidak ditemukan"
             exit 1
           fi
 
@@ -70,10 +70,6 @@ jobs:
           unzip -q "$ARCHIVE" \
             -d "$RUNNER_TEMP/evraptor-source"
 
-          echo "Isi folder hasil ekstraksi:"
-          find "$RUNNER_TEMP/evraptor-source" \
-            -maxdepth 4 -type f | head -100
-
           PROJECT_DIR="$(find "$RUNNER_TEMP/evraptor-source" \
             -type f \
             \( -name settings.gradle \
@@ -81,7 +77,7 @@ jobs:
             -print -quit | xargs -r dirname)"
 
           if [ -z "$PROJECT_DIR" ]; then
-            echo "ERROR: settings.gradle tidak ditemukan."
+            echo "ERROR: settings.gradle tidak ditemukan"
             exit 1
           fi
 
@@ -122,7 +118,7 @@ jobs:
 
           if ! find "$RUNNER_TEMP/apk" \
             -name "*.apk" -print -quit | grep -q .; then
-            echo "ERROR: APK tidak berhasil dibuat."
+            echo "ERROR: APK tidak berhasil dibuat"
             exit 1
           fi
 
