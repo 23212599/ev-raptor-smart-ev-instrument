@@ -83,6 +83,42 @@ jobs:
 
           echo "Project ditemukan: $PROJECT_DIR"
 
+      - name: Fix duplicate GPS permission
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import re
+
+          root = pathlib.Path(
+              "/home/runner/work/_temp/evraptor-source"
+          )
+
+          for manifest in root.rglob("AndroidManifest.xml"):
+              content = manifest.read_text()
+
+              pattern = re.compile(
+                  r'<uses-permission\b'
+                  r'(?=[^>]*android:name\s*=\s*'
+                  r'["\']android\.permission\.ACCESS_FINE_LOCATION["\'])'
+                  r'[^>]*/>',
+                  re.S
+              )
+
+              matches = list(pattern.finditer(content))
+
+              if len(matches) > 1:
+                  for match in reversed(matches[1:]):
+                      content = (
+                          content[:match.start()]
+                          + content[match.end():]
+                      )
+
+                  manifest.write_text(content)
+                  print("Fixed:", manifest)
+                  print("Removed duplicate GPS permission")
+          PY
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
